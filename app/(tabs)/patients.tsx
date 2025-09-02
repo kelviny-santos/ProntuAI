@@ -17,6 +17,7 @@ import { supabase } from '@/lib/supabase';
 import { Paciente } from '@/types/database';
 import { ValidationUtils } from '@/utils/validationUtils';
 import { Search, User, Phone, Plus, X, Calendar, FileText } from 'lucide-react-native';
+import { router } from 'expo-router';
 
 export default function PatientsScreen() {
   const [pacientes, setPacientes] = useState<Paciente[]>([]);
@@ -149,11 +150,19 @@ export default function PatientsScreen() {
     setNewPatientData(prev => ({ ...prev, [field]: value }));
   };
 
+  const handlePatientPress = (paciente: Paciente) => {
+    router.push(`/patient-history?id=${paciente.id}`);
+  };
+
   const renderPaciente = ({ item }: { item: Paciente }) => {
     const idade = item.idade || calcularIdade(item.data_nascimento);
     
     return (
-      <TouchableOpacity style={styles.pacienteCard}>
+      <TouchableOpacity 
+        style={styles.pacienteCard}
+        onPress={() => handlePatientPress(item)}
+        activeOpacity={0.7}
+      >
         <View style={styles.avatarContainer}>
           <User size={24} color="#64748b" />
         </View>

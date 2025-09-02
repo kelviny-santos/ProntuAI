@@ -58,7 +58,7 @@ export default function LoginScreen() {
           <View style={styles.logoContainer}>
             <Stethoscope size={48} color="#ffffff" strokeWidth={2} />
           </View>
-          <Text style={styles.title}>MedaBot</Text>
+          <Text style={styles.title}>ProntuAI</Text>
           <Text style={styles.subtitle}>Auxílio Inteligente em Anamnese</Text>
         </View>
 

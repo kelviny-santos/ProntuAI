@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Consulta } from '@/types/database';
-import { 
+import {
   Calendar,
   Users,
   Clock,
@@ -21,6 +21,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react-native';
+import { Alert } from 'react-native';
 import { router } from 'expo-router';
 
 interface DashboardStats {
@@ -39,6 +40,9 @@ interface CalendarDay {
   date: Date;
 }
 
+import ProfileModal from '@/components/ProfileModal';
+import AppointmentModal from '@/components/AppointmentModal';
+
 export default function HomeScreen() {
   const [stats, setStats] = useState<DashboardStats>({
     consultasAgendadas: 0,
@@ -51,7 +55,10 @@ export default function HomeScreen() {
   const [consultas, setConsultas] = useState<Consulta[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const { userProfile } = useAuth();
+  const { userProfile, signOut } = useAuth();
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showAppointmentModal, setShowAppointmentModal] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
 
   const fetchDashboardData = async () => {
     try {
@@ -85,10 +92,14 @@ export default function HomeScreen() {
       }) || [];
 
       setStats({
-        consultasAgendadas: consultasDoMes.filter(c => c.status === 'em_andamento').length,
+        consultasAgendadas: consultasDoMes.filter(c => 
+          c.status === 'em_andamento' && c.observacoes?.startsWith('AGENDAMENTO')
+        ).length,
         consultasRealizadas: consultasDoMes.filter(c => c.status === 'finalizada').length,
         pacientesAtivos: pacientesCount || 0,
-        consultasEmAndamento: consultasData?.filter(c => c.status === 'em_andamento').length || 0,
+        consultasEmAndamento: consultasData?.filter(c => 
+          c.status === 'em_andamento' && !c.observacoes?.startsWith('AGENDAMENTO')
+        ).length || 0,
       });
 
     } catch (error) {
@@ -163,9 +174,35 @@ export default function HomeScreen() {
   };
 
   const handleDayPress = (day: CalendarDay) => {
+    if (!day.isCurrentMonth) return;
+    
     if (day.hasConsultas) {
-      // Navegar para histórico filtrado por esse dia
-      router.push('/(tabs)/history');
+      // Se tem consultas, mostrar opções: ver consultas ou agendar nova
+      Alert.alert(
+        'Opções',
+        'O que você gostaria de fazer?',
+        [
+          {
+            text: 'Ver Consultas',
+            onPress: () => router.push('/(tabs)/history'),
+          },
+          {
+            text: 'Agendar Nova',
+            onPress: () => {
+              setSelectedDate(day.date);
+              setShowAppointmentModal(true);
+            },
+          },
+          {
+            text: 'Cancelar',
+            style: 'cancel',
+          },
+        ]
+      );
+    } else {
+      // Se não tem consultas, abrir diretamente o modal de agendamento
+      setSelectedDate(day.date);
+      setShowAppointmentModal(true);
     }
   };
 
@@ -225,11 +262,15 @@ export default function HomeScreen() {
             </Text>
             <Text style={styles.subtitle}>Painel de controle</Text>
           </View>
-          <View style={styles.profileAvatar}>
+          <TouchableOpacity
+            style={styles.profileAvatar}
+            onPress={() => setShowProfileModal(true)}
+            activeOpacity={0.7}
+          >
             <Text style={styles.profileInitials}>
               {userProfile?.nome?.split(' ').map(n => n[0]).join('') || 'D'}
             </Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* Statistics Cards */}
@@ -301,6 +342,35 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+      <ProfileModal
+        visible={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        medico={{
+          nome: userProfile?.nome || '',
+          email: userProfile?.email || '',
+          crm: userProfile?.crm,
+          especialidade: userProfile?.especialidade,
+          statusAssinatura: 'free', // TODO: buscar status real do banco
+          dataCadastro: userProfile?.created_at
+            ? new Date(userProfile.created_at).toLocaleDateString('pt-BR')
+            : undefined,
+        }}
+        onLogout={signOut}
+        onPagar={() => {
+          // Redirecionar para checkout externo ou abrir modal de pagamento
+          // Exemplo: Linking.openURL('https://pagamento.exemplo.com');
+          Alert.alert('Pagamento', 'Redirecionar para checkout de pagamento');
+        }}
+      />
+      <AppointmentModal
+        visible={showAppointmentModal}
+        onClose={() => setShowAppointmentModal(false)}
+        selectedDate={selectedDate}
+        onAppointmentCreated={() => {
+          setShowAppointmentModal(false);
+          fetchDashboardData(); // Recarregar dados para atualizar calendário
+        }}
+      />
     </SafeAreaView>
   );
 }

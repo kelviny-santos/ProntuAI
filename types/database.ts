@@ -26,10 +26,15 @@ export interface Consulta {
   medico_id: string;
   paciente_id: string;
   data_consulta: string;
-  status: 'em_andamento' | 'finalizada' | 'cancelada';
+  status: 'agendada' | 'em_andamento' | 'finalizada' | 'cancelada';
   duracao_gravacao?: number;
   arquivo_audio_url?: string;
   observacoes?: string;
+  // Novos campos para agendamento
+  data_agendada?: string;
+  duracao_minutos?: number;
+  tipo_consulta?: string;
+  notas?: string;
   created_at: string;
   updated_at: string;
   paciente?: Paciente;

@@ -87,7 +87,7 @@ export default function RegisterScreen() {
             <Stethoscope size={48} color="#ffffff" strokeWidth={2} />
           </View>
           <Text style={styles.title}>Criar Conta</Text>
-          <Text style={styles.subtitle}>Junte-se ao MedaBot</Text>
+          <Text style={styles.subtitle}>Junte-se ao ProntuAI</Text>
         </View>
 
         <View style={styles.form}>

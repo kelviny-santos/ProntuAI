@@ -1,235 +1,68 @@
-/*
-  # Create MedaBot Database Schema
+-- WARNING: This schema is for context only and is not meant to be run.
+-- Table order and constraints may not be valid for execution.
 
-  1. New Tables
-    - `usuarios` - Medical professionals using the app
-      - `id` (uuid, primary key)
-      - `email` (text, unique)
-      - `nome` (text, full name)
-      - `crm` (text, optional medical license)
-      - `especialidade` (text, optional specialty)
-    - `pacientes` - Patients managed by doctors
-      - `id` (uuid, primary key)
-      - `medico_id` (uuid, references usuarios)
-      - `nome` (text, patient name)
-      - `idade` (integer, optional age)
-      - `data_nascimento` (date, optional birth date)
-      - `sexo` (text, M/F/O)
-      - `telefone` (text, optional phone)
-      - `observacoes` (text, optional notes)
-    - `consultas` - Medical consultations
-      - `id` (uuid, primary key)
-      - `medico_id` (uuid, references usuarios)
-      - `paciente_id` (uuid, references pacientes)
-      - `data_consulta` (timestamp)
-      - `status` (text, consultation status)
-      - `duracao_gravacao` (integer, recording duration in seconds)
-      - `arquivo_audio_url` (text, audio file URL)
-      - `observacoes` (text, consultation notes)
-    - `anamnese_dados` - Structured anamnesis data extracted from recordings
-      - `id` (uuid, primary key)
-      - `consulta_id` (uuid, references consultas)
-      - `categoria` (text, anamnesis category)
-      - `conteudo` (text, extracted content)
-      - `status` (text, data validation status)
-      - `confianca` (decimal, AI confidence score)
-
-  2. Security
-    - Enable RLS on all tables
-    - Add policies for authenticated users to access only their own data
-    - Doctors can only access their own patients and consultations
-*/
-
--- Create usuarios table
-CREATE TABLE IF NOT EXISTS usuarios (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  email text UNIQUE NOT NULL,
-  nome text NOT NULL,
-  crm text,
-  especialidade text,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
+CREATE TABLE public.users (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    email text NOT NULL UNIQUE,
+    name text NOT NULL,
+    crm text,
+    specialty text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT users_pkey PRIMARY KEY (id)
 );
 
--- Create pacientes table
-CREATE TABLE IF NOT EXISTS pacientes (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  medico_id uuid REFERENCES usuarios(id) NOT NULL,
-  nome text NOT NULL,
-  idade integer,
-  data_nascimento date,
-  sexo text CHECK (sexo IN ('M', 'F', 'O')),
-  telefone text,
-  observacoes text,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
+CREATE TABLE public.patients (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    doctor_id uuid NOT NULL,
+    name text NOT NULL,
+    cpf text UNIQUE,
+    date_of_birth date,
+    sex text CHECK (sex = ANY (ARRAY['M'::text, 'F'::text, 'O'::text])),
+    phone text,
+    height_cm numeric,
+    weight_kg numeric,
+    allergies text[],
+    medications_in_use jsonb,
+    chronic_conditions jsonb,
+    family_history text,
+    last_blood_pressure text,
+    last_heart_rate integer,
+    previous_surgeries text,
+    lifestyle_habits text,
+    observations text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT patients_pkey PRIMARY KEY (id),
+    CONSTRAINT patients_doctor_id_fkey FOREIGN KEY (doctor_id) REFERENCES public.users(id)
 );
 
--- Create consultas table
-CREATE TABLE IF NOT EXISTS consultas (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  medico_id uuid REFERENCES usuarios(id) NOT NULL,
-  paciente_id uuid REFERENCES pacientes(id) NOT NULL,
-  data_consulta timestamptz DEFAULT now(),
-  status text DEFAULT 'em_andamento' CHECK (status IN ('em_andamento', 'finalizada', 'cancelada')),
-  duracao_gravacao integer DEFAULT 0,
-  arquivo_audio_url text,
-  observacoes text,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
+-- Renamed from 'consultas' to 'appointments'
+CREATE TABLE public.appointments (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    doctor_id uuid NOT NULL,
+    patient_id uuid NOT NULL,
+    appointment_date timestamp with time zone NOT NULL, -- ADJUSTED: Removed DEFAULT now() and added NOT NULL
+    status text DEFAULT 'in_progress'::text CHECK (status = ANY (ARRAY['in_progress'::text, 'finished'::text, 'canceled'::text])),
+    recording_duration_sec integer DEFAULT 0,
+    audio_file_url text,
+    observations text,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT appointments_pkey PRIMARY KEY (id),
+    CONSTRAINT appointments_doctor_id_fkey FOREIGN KEY (doctor_id) REFERENCES public.users(id),
+    CONSTRAINT appointments_patient_id_fkey FOREIGN KEY (patient_id) REFERENCES public.patients(id)
 );
 
--- Create anamnese_dados table
-CREATE TABLE IF NOT EXISTS anamnese_dados (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  consulta_id uuid REFERENCES consultas(id) NOT NULL,
-  categoria text NOT NULL CHECK (categoria IN (
-    'identificacao',
-    'queixa_principal', 
-    'hda',
-    'hpp',
-    'historia_familiar',
-    'historia_social',
-    'medicamentos',
-    'alergias',
-    'exame_fisico',
-    'hipoteses',
-    'conduta'
-  )),
-  conteudo text,
-  status text DEFAULT 'pendente' CHECK (status IN ('pendente', 'confirmado', 'revisao')),
-  confianca decimal(3,2) DEFAULT 0.00,
-  created_at timestamptz DEFAULT now(),
-  updated_at timestamptz DEFAULT now()
+CREATE TABLE public.anamnesis_data (
+    id uuid NOT NULL DEFAULT gen_random_uuid(),
+    appointment_id uuid NOT NULL,
+    category text NOT NULL CHECK (category = ANY (ARRAY['identification'::text, 'chief_complaint'::text, 'hpi'::text, 'past_medical_history'::text, 'family_history'::text, 'social_history'::text, 'medications'::text, 'allergies'::text, 'physical_exam'::text, 'hypotheses'::text, 'conduct'::text])),
+    content text,
+    status text DEFAULT 'pending'::text CHECK (status = ANY (ARRAY['pending'::text, 'confirmed'::text, 'review'::text])),
+    confidence numeric DEFAULT 0.00,
+    created_at timestamp with time zone DEFAULT now(),
+    updated_at timestamp with time zone DEFAULT now(),
+    CONSTRAINT anamnesis_data_pkey PRIMARY KEY (id),
+    CONSTRAINT anamnesis_data_appointment_id_fkey FOREIGN KEY (appointment_id) REFERENCES public.appointments(id)
 );
-
--- Enable Row Level Security
-ALTER TABLE usuarios ENABLE ROW LEVEL SECURITY;
-ALTER TABLE pacientes ENABLE ROW LEVEL SECURITY;
-ALTER TABLE consultas ENABLE ROW LEVEL SECURITY;
-ALTER TABLE anamnese_dados ENABLE ROW LEVEL SECURITY;
-
--- Create policies for usuarios
-CREATE POLICY "Users can read own data"
-  ON usuarios
-  FOR SELECT
-  TO authenticated
-  USING (auth.uid() = id);
-
-CREATE POLICY "Users can update own data"
-  ON usuarios
-  FOR UPDATE
-  TO authenticated
-  USING (auth.uid() = id);
-
-CREATE POLICY "Users can insert own data"
-  ON usuarios
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (auth.uid() = id);
-
--- Create policies for pacientes
-CREATE POLICY "Doctors can read own patients"
-  ON pacientes
-  FOR SELECT
-  TO authenticated
-  USING (medico_id = auth.uid());
-
-CREATE POLICY "Doctors can insert own patients"
-  ON pacientes
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (medico_id = auth.uid());
-
-CREATE POLICY "Doctors can update own patients"
-  ON pacientes
-  FOR UPDATE
-  TO authenticated
-  USING (medico_id = auth.uid());
-
-CREATE POLICY "Doctors can delete own patients"
-  ON pacientes
-  FOR DELETE
-  TO authenticated
-  USING (medico_id = auth.uid());
-
--- Create policies for consultas
-CREATE POLICY "Doctors can read own consultations"
-  ON consultas
-  FOR SELECT
-  TO authenticated
-  USING (medico_id = auth.uid());
-
-CREATE POLICY "Doctors can insert own consultations"
-  ON consultas
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (medico_id = auth.uid());
-
-CREATE POLICY "Doctors can update own consultations"
-  ON consultas
-  FOR UPDATE
-  TO authenticated
-  USING (medico_id = auth.uid());
-
-CREATE POLICY "Doctors can delete own consultations"
-  ON consultas
-  FOR DELETE
-  TO authenticated
-  USING (medico_id = auth.uid());
-
--- Create policies for anamnese_dados
-CREATE POLICY "Doctors can read own anamnesis data"
-  ON anamnese_dados
-  FOR SELECT
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM consultas
-      WHERE consultas.id = anamnese_dados.consulta_id
-      AND consultas.medico_id = auth.uid()
-    )
-  );
-
-CREATE POLICY "Doctors can insert own anamnesis data"
-  ON anamnese_dados
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM consultas
-      WHERE consultas.id = anamnese_dados.consulta_id
-      AND consultas.medico_id = auth.uid()
-    )
-  );
-
-CREATE POLICY "Doctors can update own anamnesis data"
-  ON anamnese_dados
-  FOR UPDATE
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM consultas
-      WHERE consultas.id = anamnese_dados.consulta_id
-      AND consultas.medico_id = auth.uid()
-    )
-  );
-
-CREATE POLICY "Doctors can delete own anamnesis data"
-  ON anamnese_dados
-  FOR DELETE
-  TO authenticated
-  USING (
-    EXISTS (
-      SELECT 1 FROM consultas
-      WHERE consultas.id = anamnese_dados.consulta_id
-      AND consultas.medico_id = auth.uid()
-    )
-  );
-
--- Create indexes for better performance
-CREATE INDEX IF NOT EXISTS idx_pacientes_medico_id ON pacientes(medico_id);
-CREATE INDEX IF NOT EXISTS idx_consultas_medico_id ON consultas(medico_id);
-CREATE INDEX IF NOT EXISTS idx_consultas_paciente_id ON consultas(paciente_id);
-CREATE INDEX IF NOT EXISTS idx_anamnese_dados_consulta_id ON anamnese_dados(consulta_id);
-CREATE INDEX IF NOT EXISTS idx_anamnese_dados_categoria ON anamnese_dados(categoria);
